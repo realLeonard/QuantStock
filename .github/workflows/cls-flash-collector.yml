@@ -18,7 +18,8 @@ env:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 第 7 步千问解析单次最长 600s，加上前 6 步和环境准备，10 分钟不够
+    timeout-minutes: 15
 
     steps:
       - name: Checkout

@@ -608,7 +608,8 @@ def collect_limit_up_reasons(sb: Client, manual_date: str | None = None) -> None
             cwd=str(project_root / 'scripts' / 'daily-review'),
             capture_output=True,
             text=True,
-            timeout=360,
+            # 涨停多的交易日千问生成可超 300s，脚本内单次给 540s，这里留出取图和 npx 启动余量
+            timeout=600,
         )
         if proc.returncode != 0:
             # 输出完整 stderr：只截尾部会把 tsx 报错的首行（真正原因）截掉
@@ -636,7 +637,7 @@ def collect_limit_up_reasons(sb: Client, manual_date: str | None = None) -> None
         )
 
     except subprocess.TimeoutExpired:
-        print('  [limitUpReasons] Node 脚本超时（360s）')
+        print('  [limitUpReasons] Node 脚本超时（600s）')
     except Exception as e:
         print(f'  [limitUpReasons] 采集失败: {e}')
 

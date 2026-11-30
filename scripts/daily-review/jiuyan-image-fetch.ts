@@ -27,6 +27,7 @@ import {
   trimToJsonEnd,
   repairTruncatedJson,
 } from './json-repair';
+import { parseQwenSse } from './qwen-sse';
 
 const SIGN_SECRET = process.env.JIUYAN_SIGN_SECRET || '';
 const API_HOST = 'app.jiuyangongshe.com';
@@ -276,13 +277,16 @@ async function parseWithQwen(imageUrl: string): Promise<LimitUpThemeOut[]> {
       },
     ],
     max_tokens: 30000,
+    stream: true,
   });
 
-  console.error(`     → 调用通义千问 qwen3.7-plus...`);
+  console.error(`     → 调用通义千问 qwen3.7-plus（流式）...`);
   /*
-   * 单次给足 320s、不做脚本内重试：涨停多的交易日 Qwen 输出上万 token，生成常超 120s，
+   * 单次给足 540s、不做脚本内重试：涨停多的交易日 Qwen 输出上万 token，生成可超 300s，
    * 短超时+重试对慢生成无意义（重试同样超时，2026-09-18 三轮全灭教训）。
-   * 每小时的采集窗口（17:00-20:00）本身就是重试机制；30s 取图 + 320s 解析 < 外层 360s。
+   * 必须用流式：非流式要等生成完才回响应头，超过 300s 会被 Node fetch 默认的 headersTimeout
+   * 断开报 "fetch failed"（2026-11-30 涨停 230 只三轮全灭）。
+   * 每小时的采集窗口（17:00-20:00）本身就是重试机制；30s 取图 + 540s 解析 < 外层 600s。
    */
   const resp = await fetch(
     'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
@@ -293,18 +297,12 @@ async function parseWithQwen(imageUrl: string): Promise<LimitUpThemeOut[]> {
         Authorization: `Bearer ${apiKey}`,
       },
       body,
-      signal: AbortSignal.timeout(320_000),
+      signal: AbortSignal.timeout(540_000),
     },
   );
   if (!resp.ok) throw new Error(`Qwen API 错误 HTTP ${resp.status}: ${await resp.text()}`);
 
-  const result = await resp.json() as {
-    choices?: { message?: { content?: string; finish_reason?: string } }[];
-  };
-  const choice = result.choices?.[0];
-  const rawText = choice?.message?.content ?? '';
-  const finishReason = (choice as { finish_reason?: string } | undefined)?.finish_reason
-    ?? (choice?.message as { finish_reason?: string } | undefined)?.finish_reason;
+  const { content: rawText, finishReason } = parseQwenSse(await resp.text());
 
   console.error(`     → Qwen 返回 ${rawText.length} 字符`);
   if (finishReason === 'length') {
