@@ -8,7 +8,7 @@
   3. 头条频道深度文章  /v3/depth/home/assembled/1000     → 分类: 深度（top_article + depth_list，复用单次请求）
   4. 环球频道深度文章  /v3/depth/home/assembled/1007     → 分类: 深度（top_article + depth_list，复用单次请求）
   5. 科创频道深度文章  /v3/depth/home/assembled/1111     → 分类: 深度（top_article + depth_list，复用单次请求）
-  6. 财联社快讯        /nodeapi/telegraphList            → 分类: 快讯
+  6. 财联社快讯        /v1/roll/get_roll_list（翻页）     → 分类: 快讯（失败回退 /api/cache）
 
 时区：所有时间统一存为 UTC 毫秒（BIGINT）
 去重：依赖数据库唯一索引（cls_id），首次写入定终身
@@ -48,7 +48,8 @@ from trading_calendar import is_trading_day
 RETENTION_DAYS     = 7    # 保留最近7天数据
 DEPTH_WINDOW_HOURS = 24   # A股深度文章时间窗口（小时）
 FLASH_WINDOW_HOURS = 4    # 快讯时间窗口（小时）
-FLASH_RN           = 50   # 快讯每次取条数
+FLASH_RN           = 50   # 快讯每页取条数
+FLASH_MAX_PAGES    = 12   # 快讯最多翻页数（12×50 条足够覆盖 4h 窗口）
 DEPTH_TAKE         = 20   # 深度文章取前N条再过滤
 DEPTH_TOP_TAKE     = 10   # 头条取前N条
 
@@ -441,66 +442,127 @@ def collect_depth_tech() -> tuple:
     return collect_depth(1111, '科创深度')
 
 
-def collect_flash() -> list:
-    """来源四（最低优先级）：财联社快讯（不需要 sign）"""
-    try:
+def _parse_flash(art: dict, cutoff: int) -> dict | None:
+    """单条快讯 → 入库字段；不在时间窗口、等级不够或标题为空返回 None"""
+    pub_ms = ctime_to_ms(art['ctime'])
+    if pub_ms < cutoff:
+        return None
+
+    cls_id   = str(art['id'])
+    level    = str(art.get('level') or 'C')
+    subjects = art.get('subjects') or []
+    content  = str(art.get('content') or '').strip()
+    raw_title = str(art.get('title') or '').strip()
+
+    # 标题处理：有 title 直接用，否则从 content 提取
+    if raw_title:
+        title = raw_title
+    else:
+        title = clean_flash_title(content)
+        if not title:
+            return None  # 清洗后为空则跳过
+
+    cats = detect_categories(title, subjects, level, ['快讯'])
+
+    # 等级过滤：只保留 A/B，报告/提醒类不受限
+    if level not in ('A', 'B') and '报告' not in cats and '提醒' not in cats:
+        return None
+
+    # 摘要清洗：统一去除【括号】内容和无效前缀
+    summary = FLASH_BRACKET_PATTERN.sub('', content)
+    for p in FLASH_CLEAN_PATTERNS:
+        summary = p.sub('', summary)
+    summary = summary.strip()
+
+    return {
+        'cls_id':       cls_id,
+        'title':        title,
+        'summary':      summary,
+        'categories':   cats,
+        'level':        level,
+        'url':          str(art.get('shareurl') or ''),
+        'published_at': pub_ms,
+    }
+
+
+def _fetch_flash_roll(cutoff: int) -> list:
+    """
+    带 sign 的滚动快讯接口，按 last_time 往前翻页直到覆盖整个时间窗口。
+    /api/cache 只返回最新 20 条（约 20 分钟），每小时采一次会漏掉大部分快讯，
+    所以以本接口为主。refresh_type=1 时 last_time 才生效（不带则永远返回最新一页）。
+    接口返回 errno != 0 时抛异常，由调用方回退。
+    """
+    roll: list = []
+    seen: set = set()
+    last_time = int(time.time())
+    for _ in range(FLASH_MAX_PAGES):
+        params = {
+            **_BASE_PARAMS,
+            'rn': str(FLASH_RN),
+            'last_time': str(last_time),
+            'refresh_type': '1',
+        }
+        params['sign'] = generate_sign(params)
         r = requests.get(
-            'https://www.cls.cn/api/cache',
+            'https://www.cls.cn/v1/roll/get_roll_list',
             headers={**HEADERS, 'Referer': 'https://www.cls.cn/telegraph'},
-            params={'app': 'CailianpressWeb', 'name': 'telegraph', 'os': 'web', 'sv': '8.7.9'},
+            params=params,
             timeout=10
         )
-        roll_data = r.json().get('data', {}).get('roll_data', [])
+        data = r.json()
+        if str(data.get('errno')) != '0':
+            raise RuntimeError(f'errno={data.get("errno")} msg={data.get("msg")}')
+        page = (data.get('data') or {}).get('roll_data') or []
+        fresh = [a for a in page if a.get('id') not in seen]
+        if not fresh:
+            break
+        seen.update(a.get('id') for a in fresh)
+        roll.extend(fresh)
+        oldest = min(a['ctime'] for a in fresh)
+        # 已翻到窗口之外，或时间不再往前（防止死循环）
+        if ctime_to_ms(oldest) < cutoff or oldest >= last_time:
+            break
+        last_time = oldest
+    return roll
+
+
+def _fetch_flash_cache() -> list:
+    """兜底：/api/cache 电报缓存（免 sign，只有最新 20 条）"""
+    r = requests.get(
+        'https://www.cls.cn/api/cache',
+        headers={**HEADERS, 'Referer': 'https://www.cls.cn/telegraph'},
+        params={'app': 'CailianpressWeb', 'name': 'telegraph', 'os': 'web', 'sv': '8.7.9'},
+        timeout=10
+    )
+    return r.json().get('data', {}).get('roll_data', [])
+
+
+def collect_flash() -> list:
+    """来源四（最低优先级）：财联社快讯（滚动接口翻页，失败回退 /api/cache）"""
+    try:
         cutoff = cutoff_ms(FLASH_WINDOW_HOURS)
+        try:
+            roll_data = _fetch_flash_roll(cutoff)
+            source = '滚动接口'
+        except Exception as e:
+            # 注意：这里的提示不能含「采集失败」，否则巡检会当成采集报错
+            print(f'  [快讯] 滚动接口异常（{e}），回退 /api/cache 最新 20 条')
+            roll_data = _fetch_flash_cache()
+            source = 'cache 兜底'
         items = []
         for art in roll_data:
-            pub_ms = ctime_to_ms(art['ctime'])
-            if pub_ms < cutoff:
-                continue
-
-            cls_id   = str(art['id'])
-            level    = str(art.get('level') or 'C')
-            subjects = art.get('subjects') or []
-            content  = str(art.get('content') or '').strip()
-            raw_title = str(art.get('title') or '').strip()
-
-            # 标题处理：有 title 直接用，否则从 content 提取
-            if raw_title:
-                title = raw_title
-            else:
-                title = clean_flash_title(content)
-                if not title:
-                    continue  # 清洗后为空则跳过
-
-            cats = detect_categories(title, subjects, level, ['快讯'])
-
-            # 等级过滤：只保留 A/B，报告/提醒类不受限
-            if level not in ('A', 'B') and '报告' not in cats and '提醒' not in cats:
-                continue
-
-            # 摘要清洗：统一去除【括号】内容和无效前缀
-            summary = FLASH_BRACKET_PATTERN.sub('', content)
-            for p in FLASH_CLEAN_PATTERNS:
-                summary = p.sub('', summary)
-            summary = summary.strip()
-
-            items.append({
-                'cls_id':       cls_id,
-                'title':        title,
-                'summary':      summary,
-                'categories':   cats,
-                'level':        level,
-                'url':          str(art.get('shareurl') or ''),
-                'published_at': pub_ms,
-            })
-        print(f'  [快讯] 采集 {len(items)} 条（rn={FLASH_RN}，{FLASH_WINDOW_HOURS}h 窗口）')
+            item = _parse_flash(art, cutoff)
+            if item:
+                items.append(item)
+        print(
+            f'  [快讯] 采集 {len(items)} 条（{source}，原始 {len(roll_data)} 条，'
+            f'{FLASH_WINDOW_HOURS}h 窗口）'
+        )
         return items
     except Exception as e:
         print(f'  [快讯] 采集失败: {e}')
         return []
 
-
-# ===== 收盘后涨跌家数采集 =====
 
 def collect_market_breadth(sb: Client) -> None:
     """
