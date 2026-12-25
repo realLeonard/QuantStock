@@ -633,3 +633,115 @@ export interface DashboardStats {
 export type NewsArticleBlock =
   | { type: 'text'; text: string }
   | { type: 'image'; src: string };
+
+// ===== 题材雷达（板块预测 v4，docs/sector-prediction-v4.md） =====
+
+/** 题材分类：新冒头 / 发酵中 / 老题材（连续>=10天）/ 降温 */
+export type ThemeRadarCategory = 'new' | 'active' | 'aging' | 'cooling';
+
+/** 追涨环境三档 */
+export type ThemeRadarEnvLevel = 'cold' | 'mid' | 'hot';
+
+export interface ThemeRadarLadderItem {
+  code: string;
+  name: string;
+  boards: number;
+  board_text: string;
+  time: string;
+  keyword: string;
+}
+
+/** theme_radar_daily 表行 */
+export interface ThemeRadarRow {
+  trade_date: string;               // 'YYYY-MM-DD'
+  theme_name: string;
+  category: ThemeRadarCategory;
+  zt_count: number;
+  streak: number;
+  prev5_sum: number;
+  peak5: number;
+  height: number;
+  leader_code: string | null;
+  leader_name: string | null;
+  ladder: ThemeRadarLadderItem[];
+  p_continue: number | null;        // 明日仍>=3家涨停概率
+  p_ferment: number | null;         // 未来3日发酵概率（仅新冒头）
+  sample_n: number | null;
+  calib_version: string | null;
+  catalyst_text: string | null;
+  actual_next_zt: number | null;
+  hit: boolean | null;
+  ferment_hit: boolean | null;
+  created_at: number;
+  updated_at: number;
+}
+
+/** theme_radar_env 表行 */
+export interface ThemeRadarEnv {
+  trade_date: string;
+  prem_1d: number | null;
+  prem_3d: number | null;
+  pct_rank: number | null;
+  level: ThemeRadarEnvLevel | null;
+  hist_excess_3d: number | null;
+  hist_days: number | null;
+  hist_as_of: string | null;
+  drift_n: number | null;
+  drift_gap: number | null;
+  calib_ok: string | null;          // 'ok' = 未失准；null = 近期失准
+  created_at: number;
+}
+
+/** theme_radar_returns 表行（本地周度推送） */
+export interface ThemeRadarReturn {
+  trade_date: string;
+  list_kind: 'main' | 'new' | 'all_zt';
+  n_stocks: number;
+  excess_3d: number;
+  created_at: number;
+}
+
+/** 日期列表项 */
+export interface ThemeRadarDaySummary {
+  trade_date: string;
+  main_count: number;
+  new_count: number;
+  cooling_count: number;
+}
+
+/** 分档校准：预测 vs 实际 */
+export interface ThemeRadarCalibBin {
+  label: string;
+  n: number;
+  predicted: number;
+  actual: number;
+}
+
+export interface ThemeRadarReconcile {
+  /** 上一交易日榜单在今日的兑现情况 */
+  prev: {
+    trade_date: string;
+    n: number;
+    expected: number;               // 按概率加总的期望延续个数
+    hit: number;                    // 实际延续个数
+  } | null;
+  rolling20: ThemeRadarCalibBin[];
+  rolling60: ThemeRadarCalibBin[];
+  ferment: { n: number; rate: number | null; base: number };
+  drift: {
+    n: number;
+    predicted: number | null;
+    actual: number | null;
+    gap: number | null;
+    alarm: boolean;
+  };
+}
+
+/** GET /theme-radar/:date 响应 */
+export interface ThemeRadarDetail {
+  trade_date: string;
+  env: ThemeRadarEnv | null;
+  themes: ThemeRadarRow[];
+  reconcile: ThemeRadarReconcile;
+  returns: ThemeRadarReturn[];
+}

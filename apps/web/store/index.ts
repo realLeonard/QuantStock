@@ -1,7 +1,7 @@
 'use client';
 
 import { create } from 'zustand';
-import type { Theme, AdminUser, SessionUser, UserRole, DailyReport, MarketBreadth, AppUser, PlanType, UserFeedback, UserEvent, AppVersionControl, DailyReview, RecentInsights, DailyGoldPick, SectorScore, SectorDaily, SectorRotationMap, SectorPredictionSummary, SectorMaster, StockCode, LoginLog, LoginLogSummary } from '@quantstock/types';
+import type { Theme, AdminUser, SessionUser, UserRole, DailyReport, MarketBreadth, AppUser, PlanType, UserFeedback, UserEvent, AppVersionControl, DailyReview, RecentInsights, DailyGoldPick, SectorScore, SectorDaily, SectorRotationMap, SectorPredictionSummary, SectorMaster, StockCode, LoginLog, LoginLogSummary, ThemeRadarDaySummary, ThemeRadarDetail } from '@quantstock/types';
 import { apiClient } from '@/lib/supabase';
 
 export interface NewsItem {
@@ -101,6 +101,14 @@ interface AppState {
   setCurrentSectorDate: (date: string | null) => void;
   loadSectorDetail: (date: string) => Promise<void>;
 
+  // 题材雷达
+  themeRadarDays: ThemeRadarDaySummary[];
+  currentRadarDate: string | null;
+  themeRadarDetail: ThemeRadarDetail | null;
+  loadThemeRadarDays: () => Promise<void>;
+  setCurrentRadarDate: (date: string | null) => void;
+  loadThemeRadarDetail: (date: string) => Promise<void>;
+
   // 近期掘金
   recentInsights: RecentInsights | null;
   dailyGoldPicks: DailyGoldPick[];
@@ -168,6 +176,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   dailyReviews: [],
   currentDailyReviewId: null,
   sectorPredictionDays: [],
+  themeRadarDays: [],
+  currentRadarDate: null,
+  themeRadarDetail: null,
   currentSectorDate: null,
   sectorScores: [],
   sectorDaily: [],
@@ -407,6 +418,33 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ dailyGoldPicks });
     } catch (e) {
       get().showToast('❌ 加载每日掘金失败：' + (e as Error).message);
+    }
+  },
+
+  // ===== 题材雷达 =====
+  setCurrentRadarDate: (date) => set({ currentRadarDate: date }),
+
+  loadThemeRadarDays: async () => {
+    set({ isLoading: true });
+    try {
+      const days = await apiClient.listThemeRadarDays(60);
+      set({ themeRadarDays: days });
+    } catch (e) {
+      get().showToast('❌ 加载题材雷达失败：' + (e as Error).message);
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
+  loadThemeRadarDetail: async (date) => {
+    set({ isLoading: true, themeRadarDetail: null });
+    try {
+      const detail = await apiClient.getThemeRadarDetail(date);
+      set({ themeRadarDetail: detail });
+    } catch (e) {
+      get().showToast('❌ 加载题材雷达详情失败：' + (e as Error).message);
+    } finally {
+      set({ isLoading: false });
     }
   },
 

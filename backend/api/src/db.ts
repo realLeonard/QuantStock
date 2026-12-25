@@ -23,7 +23,12 @@ import type {
   SectorMaster,
   StockCode,
   LoginLog,
+  ThemeRadarRow,
+  ThemeRadarEnv,
+  ThemeRadarReturn,
+  ThemeRadarCategory,
 } from '@quantstock/types';
+import type { ResolvedRow } from './utils/theme-radar-summary';
 
 // ===== 共享 Supabase 客户端（service key，绕过 RLS，服务端专用） =====
 export const supabase = createClient(
@@ -65,6 +70,21 @@ function mapThemeRow(row: ThemeRow): Theme {
 }
 
 // ===== 数据访问层（原 @quantstock/api-client 的 Supabase 实现内聚到服务端） =====
+/** 分页拉取全部行（PostgREST 单次最多返回 1000 行） */
+async function fetchAllPages<T>(
+  query: (lo: number, hi: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+): Promise<T[]> {
+  const PAGE = 1000;
+  const out: T[] = [];
+  for (let lo = 0; ; lo += PAGE) {
+    const { data, error } = await query(lo, lo + PAGE - 1);
+    if (error) throw new Error(error.message);
+    out.push(...((data || []) as T[]));
+    if (!data || data.length < PAGE) break;
+  }
+  return out;
+}
+
 export const db = {
   // ---- 主题/股票 ----
 
@@ -528,5 +548,81 @@ export const db = {
       .maybeSingle();
     if (error) return null;
     return (data?.value as string) ?? null;
+  },
+
+  // ---- 题材雷达（板块预测 v4） ----
+
+  /** 近期各日榜单分类（用于日期列表），按日期降序 */
+  async listThemeRadarCategories(
+    limitDays = 60
+  ): Promise<{ trade_date: string; category: ThemeRadarCategory }[]> {
+    // 先取最近 N 个交易日的起点（env 表一日一行），再分页拉分类
+    const { data: envDays, error: e1 } = await supabase
+      .from('theme_radar_env')
+      .select('trade_date')
+      .order('trade_date', { ascending: false })
+      .limit(limitDays);
+    if (e1) throw new Error(e1.message);
+    const days = (envDays || []) as { trade_date: string }[];
+    if (days.length === 0) return [];
+    const from = days[days.length - 1].trade_date;
+    return fetchAllPages<{ trade_date: string; category: ThemeRadarCategory }>((lo, hi) =>
+      supabase
+        .from('theme_radar_daily')
+        .select('trade_date, category')
+        .gte('trade_date', from)
+        .order('trade_date', { ascending: false })
+        .order('theme_name', { ascending: true })
+        .range(lo, hi)
+    );
+  },
+
+  async getThemeRadarByDate(date: string): Promise<ThemeRadarRow[]> {
+    const { data, error } = await supabase
+      .from('theme_radar_daily')
+      .select('*')
+      .eq('trade_date', date)
+      .order('zt_count', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []) as ThemeRadarRow[];
+  },
+
+  async getThemeRadarEnv(date: string): Promise<ThemeRadarEnv | null> {
+    const { data, error } = await supabase
+      .from('theme_radar_env')
+      .select('*')
+      .eq('trade_date', date)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as ThemeRadarEnv) ?? null;
+  },
+
+  /** 目标日之前约 100 个自然日的已出榜行（对账用） */
+  async listThemeRadarResolved(date: string): Promise<ResolvedRow[]> {
+    const from = new Date(Date.parse(`${date}T00:00:00Z`) - 100 * 86400_000)
+      .toISOString()
+      .slice(0, 10);
+    return fetchAllPages<ResolvedRow>((lo, hi) =>
+      supabase
+        .from('theme_radar_daily')
+        .select('trade_date, category, p_continue, p_ferment, hit, ferment_hit')
+        .lt('trade_date', date)
+        .gte('trade_date', from)
+        .order('trade_date', { ascending: true })
+        .order('theme_name', { ascending: true })
+        .range(lo, hi)
+    );
+  },
+
+  /** 收益对账（本地周度推送），截至目标日最近 60 条 */
+  async listThemeRadarReturns(date: string): Promise<ThemeRadarReturn[]> {
+    const { data, error } = await supabase
+      .from('theme_radar_returns')
+      .select('*')
+      .lte('trade_date', date)
+      .order('trade_date', { ascending: false })
+      .limit(180);
+    if (error) throw new Error(error.message);
+    return (data || []) as ThemeRadarReturn[];
   },
 };

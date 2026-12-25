@@ -23,6 +23,8 @@ import type {
   LoginLog,
   LoginLogSummary,
   NewsArticleBlock,
+  ThemeRadarDaySummary,
+  ThemeRadarDetail,
 } from '@quantstock/types';
 
 // 资讯条目（服务端 GET /api/news 返回结构）
@@ -287,6 +289,16 @@ export class QuantStockApiClient {
 
   async fetchDailyGoldPicks(): Promise<DailyGoldPick[]> {
     return this.request('GET', '/gold-picks');
+  }
+
+  // ===== 题材雷达（板块预测 v4） =====
+
+  async listThemeRadarDays(limit = 60): Promise<ThemeRadarDaySummary[]> {
+    return this.request('GET', `/theme-radar/days?limit=${limit}`);
+  }
+
+  async getThemeRadarDetail(date: string): Promise<ThemeRadarDetail> {
+    return this.request('GET', `/theme-radar/${encodeURIComponent(date)}`);
   }
 
   // ===== 板块预测 =====

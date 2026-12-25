@@ -9,6 +9,7 @@ import { db, supabase } from './db';
 import subscribe from './routes/subscribe';
 import adminData from './routes/admin-data';
 import sectors from './routes/sectors';
+import themeRadar from './routes/theme-radar';
 import adminUsers from './routes/admin-users';
 import appUsers from './routes/app-users';
 import versions from './routes/versions';
@@ -229,6 +230,7 @@ app.route('/subscribe', subscribe);
 // ===== 后台数据读取路由（adminAuth，详见各 routes/*.ts） =====
 app.route('/', adminData);
 app.route('/', sectors);
+app.route('/', themeRadar);
 app.route('/', appUsers);
 app.route('/', insights);
 app.route('/admin-users', adminUsers);
