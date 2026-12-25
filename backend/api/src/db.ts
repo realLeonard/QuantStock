@@ -28,7 +28,7 @@ import type {
   ThemeRadarReturn,
   ThemeRadarCategory,
 } from '@quantstock/types';
-import type { ResolvedRow } from './utils/theme-radar-summary';
+import type { ResolvedRow, RecentRow, RecentEnv } from './utils/theme-radar-summary';
 
 // ===== 共享 Supabase 客户端（service key，绕过 RLS，服务端专用） =====
 export const supabase = createClient(
@@ -553,28 +553,29 @@ export const db = {
   // ---- 题材雷达（板块预测 v4） ----
 
   /** 近期各日榜单分类（用于日期列表），按日期降序 */
-  async listThemeRadarCategories(
+  /** 最近 N 个交易日的题材行与追涨环境（列表页用） */
+  async listThemeRadarRecent(
     limitDays = 60
-  ): Promise<{ trade_date: string; category: ThemeRadarCategory }[]> {
-    // 先取最近 N 个交易日的起点（env 表一日一行），再分页拉分类
+  ): Promise<{ rows: RecentRow[]; env: RecentEnv[] }> {
     const { data: envDays, error: e1 } = await supabase
       .from('theme_radar_env')
-      .select('trade_date')
+      .select('trade_date, level, prem_3d, calib_ok')
       .order('trade_date', { ascending: false })
       .limit(limitDays);
     if (e1) throw new Error(e1.message);
-    const days = (envDays || []) as { trade_date: string }[];
-    if (days.length === 0) return [];
-    const from = days[days.length - 1].trade_date;
-    return fetchAllPages<{ trade_date: string; category: ThemeRadarCategory }>((lo, hi) =>
+    const env = (envDays || []) as RecentEnv[];
+    if (env.length === 0) return { rows: [], env };
+    const from = env[env.length - 1].trade_date;
+    const rows = await fetchAllPages<RecentRow>((lo, hi) =>
       supabase
         .from('theme_radar_daily')
-        .select('trade_date, category')
+        .select('trade_date, theme_name, category, zt_count, p_continue, p_ferment, hit, ferment_hit')
         .gte('trade_date', from)
         .order('trade_date', { ascending: false })
         .order('theme_name', { ascending: true })
         .range(lo, hi)
     );
+    return { rows, env };
   },
 
   async getThemeRadarByDate(date: string): Promise<ThemeRadarRow[]> {

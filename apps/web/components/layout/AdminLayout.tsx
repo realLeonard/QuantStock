@@ -165,17 +165,6 @@ export default function AdminLayout({ children }: Props) {
             {latestReviewDate && <span className="nav-badge">{latestReviewDate}</span>}
           </div>
           <div
-            className={`nav-item${currentNav === 'breadth' ? ' active' : ''}`}
-            onClick={() => handleNav('breadth')}
-          >
-            <span className="nav-icon">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-              </svg>
-            </span>
-            涨跌家数
-          </div>
-          <div
             className={`nav-item${currentNav === 'sector-prediction' ? ' active' : ''}`}
             onClick={() => handleNav('sector-prediction')}
           >
@@ -188,6 +177,18 @@ export default function AdminLayout({ children }: Props) {
             </span>
             题材雷达
           </div>
+          <div
+            className={`nav-item${currentNav === 'breadth' ? ' active' : ''}`}
+            onClick={() => handleNav('breadth')}
+          >
+            <span className="nav-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+              </svg>
+            </span>
+            涨跌家数
+          </div>
+
 
           {/* 订阅订单（admin 管理全部订单，member 查看自己的订阅） */}
           {(isAdmin || currentUser?.role === 'member') && (

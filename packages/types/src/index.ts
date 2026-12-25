@@ -702,11 +702,49 @@ export interface ThemeRadarReturn {
 }
 
 /** 日期列表项 */
+/** 列表卡片上展示的题材（主线：p=延续概率；新方向：p=发酵概率） */
+export interface ThemeRadarPick {
+  name: string;
+  zt: number;
+  p: number | null;
+  aging: boolean;
+}
+
 export interface ThemeRadarDaySummary {
   trade_date: string;
   main_count: number;
   new_count: number;
   cooling_count: number;
+  level: ThemeRadarEnvLevel | null;
+  /** 主线前几名（按延续概率降序） */
+  main: ThemeRadarPick[];
+  /** 新方向前几名（按发酵概率降序） */
+  fresh: ThemeRadarPick[];
+}
+
+/** 热度格子：一个题材在近 N 个交易日的涨停家数；null = 当日未入榜 */
+export interface ThemeRadarHeatRow {
+  name: string;
+  cells: ({ zt: number; category: ThemeRadarCategory } | null)[];
+}
+
+export interface ThemeRadarOverview {
+  /** 近 20 个已兑现交易日的明日主线：预测均值 vs 实际延续率 */
+  main_hit: { days: number; n: number; predicted: number | null; actual: number | null };
+  /** 近 60 个交易日新冒头题材的实际发酵率 */
+  ferment: { n: number; rate: number | null; base: number };
+  /** 最新交易日是否失准 */
+  calib_alarm: boolean;
+  /** 追涨环境走势（日期升序） */
+  env_trend: { trade_date: string; prem_3d: number | null; level: ThemeRadarEnvLevel | null }[];
+  /** 热度格子的日期列（升序） */
+  heat_dates: string[];
+  heat: ThemeRadarHeatRow[];
+}
+
+export interface ThemeRadarList {
+  days: ThemeRadarDaySummary[];
+  overview: ThemeRadarOverview;
 }
 
 /** 分档校准：预测 vs 实际 */

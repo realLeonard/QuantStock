@@ -3,19 +3,98 @@
 .emptySmall { padding: 10px 0; color: var(--text-secondary, #94a3b8); font-size: 13px; }
 
 /* 列表 */
-.list { display: flex; flex-direction: column; gap: 10px; }
+.sectionTitle { margin: 22px 0 10px; font-size: 15px; font-weight: 600; color: var(--text-primary, #1e293b); }
+.sectionDesc { margin-left: 10px; font-size: 12px; font-weight: 400; color: var(--text-secondary, #94a3b8); }
+.list { display: flex; flex-direction: column; gap: 16px; }
+.weekGroup { display: flex; flex-direction: column; gap: 8px; }
+.weekHead {
+  font-size: 12.5px; color: #64748b; font-weight: 600;
+  padding-bottom: 4px; border-bottom: 1px dashed #e2e8f0;
+}
+.weekCount { margin-left: 8px; font-weight: 400; color: #94a3b8; }
 .card {
-  display: flex; align-items: center; gap: 22px;
+  display: flex; align-items: center; gap: 20px;
   background: var(--card-bg, #fff);
   border: 1px solid var(--border, #e5e7eb);
-  border-radius: 10px; padding: 14px 20px; cursor: pointer;
+  border-radius: 10px; padding: 12px 20px; cursor: pointer;
   transition: border-color .18s, box-shadow .18s;
 }
 .card:hover { border-color: var(--primary, #6366f1); box-shadow: 0 2px 12px rgba(99,102,241,.08); }
-.cardDate { font-size: 15px; font-weight: 600; color: var(--text-primary, #1e293b); min-width: 110px; }
-.cardStat { font-size: 13px; color: var(--text-secondary, #64748b); }
-.cardStat b { color: var(--text-primary, #1e293b); margin-left: 4px; }
-.cardArrow { margin-left: auto; font-size: 13px; color: var(--primary, #6366f1); }
+.cardLeft { display: flex; align-items: center; gap: 8px; min-width: 200px; }
+.cardDate { font-size: 15px; font-weight: 600; color: var(--text-primary, #1e293b); }
+.cardWeekday { font-size: 13px; color: #64748b; }
+.cardBody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.cardLine { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.cardLabel { width: 64px; flex-shrink: 0; color: #64748b; }
+.cardNone { color: #cbd5e1; }
+.cardMore { color: #94a3b8; font-size: 12px; }
+.cardCooling { margin-left: auto; color: #94a3b8; font-size: 12px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px; border-radius: 4px; background: #f8fafc; border: 1px solid #e2e8f0;
+  color: #1e293b;
+}
+.chip b { font-weight: 600; color: #475569; font-size: 12px; }
+.chipNew { background: #fffbeb; border-color: #fde68a; }
+.chipAging { font-size: 11px; padding: 0 4px; border-radius: 3px; background: #fef3c7; color: #92400e; }
+.cardArrow { font-size: 13px; color: var(--primary, #6366f1); flex-shrink: 0; }
+
+/* 近期总览 */
+.overview { margin-top: 4px; display: flex; flex-direction: column; gap: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tile {
+  background: var(--card-bg, #fff); border: 1px solid var(--border, #e5e7eb);
+  border-radius: 10px; padding: 14px 18px;
+}
+.tileLabel { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #64748b; }
+.tileAlarm { color: #b91c1c; font-size: 12px; }
+.tileValue { margin-top: 6px; font-size: 24px; font-weight: 700; color: #1e293b; }
+.tileSub { margin-top: 2px; font-size: 12px; color: #94a3b8; }
+.spark { margin-top: 8px; }
+.spark svg { display: block; height: 40px; }
+.sparkLine { fill: none; stroke: #6366f1; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.sparkZero { stroke: #e2e8f0; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sparkAxis { display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; }
+
+/* 题材热度格子 */
+.heatWrap {
+  background: var(--card-bg, #fff); border: 1px solid var(--border, #e5e7eb);
+  border-radius: 10px; padding: 14px 18px;
+}
+.heatTitle { font-size: 13.5px; font-weight: 600; color: #1e293b; margin-bottom: 10px; }
+.heatScroll { overflow-x: auto; }
+.heatTable { border-collapse: separate; border-spacing: 2px; width: 100%; }
+.heatName {
+  text-align: left; font-size: 13px; color: #1e293b; white-space: nowrap;
+  padding-right: 12px; font-weight: 500;
+}
+th.heatName { color: #64748b; font-weight: 400; font-size: 12px; }
+.heatDate {
+  font-size: 12px; font-weight: 500; color: #475569; cursor: pointer; min-width: 52px;
+  padding-bottom: 4px;
+}
+.heatDate:hover { color: var(--primary, #6366f1); }
+.heatWeekday { font-size: 11px; font-weight: 400; color: #94a3b8; }
+.heatTd { padding: 0; }
+.heatCell {
+  position: relative; height: 28px; border-radius: 4px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12.5px; font-variant-numeric: tabular-nums;
+}
+.heat0 { background: #f8fafc; color: #94a3b8; }
+.heat1 { background: #fee2e2; color: #1e293b; }
+.heat2 { background: #fca5a5; color: #1e293b; }
+.heat3 { background: #dc2626; color: #fff; }
+.heat4 { background: #991b1b; color: #fff; }
+.heatNew {
+  position: absolute; top: 1px; right: 2px; font-size: 9px; line-height: 1;
+  padding: 1px 2px; border-radius: 2px; background: #fff; color: #92400e;
+}
+
+@media (max-width: 900px) {
+  .tiles { grid-template-columns: 1fr; }
+  .card { flex-wrap: wrap; }
+}
 
 /* 提示条 */
 .driftBanner {

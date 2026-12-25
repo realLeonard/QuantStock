@@ -23,7 +23,7 @@ import type {
   LoginLog,
   LoginLogSummary,
   NewsArticleBlock,
-  ThemeRadarDaySummary,
+  ThemeRadarList,
   ThemeRadarDetail,
 } from '@quantstock/types';
 
@@ -293,7 +293,7 @@ export class QuantStockApiClient {
 
   // ===== 题材雷达（板块预测 v4） =====
 
-  async listThemeRadarDays(limit = 60): Promise<ThemeRadarDaySummary[]> {
+  async listThemeRadarDays(limit = 60): Promise<ThemeRadarList> {
     return this.request('GET', `/theme-radar/days?limit=${limit}`);
   }
 
