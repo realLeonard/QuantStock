@@ -377,62 +377,79 @@ function DetailView({
     .sort((a, b) => b.peak5 - a.peak5);
 
   return (
-    <>
+    <div className={s.detail}>
       <DetailBackBar onBack={onBack} title={title} />
       {detail.reconcile.drift.alarm && <DriftBanner drift={detail.reconcile.drift} />}
-      <EnvCard env={detail.env} />
-      <div className={s.notice}>
-        热度 ≠ 收益：研究显示，次日开盘买入热门题材的涨停股，整体跑输大盘；题材连续 10 天以上时追涨收益最差。
-        本页只告诉你「哪里还热」，买不买需要自己结合盘面判断。
-      </div>
+      <Hero
+        date={date}
+        env={detail.env}
+        counts={{ main: main.length, fresh: fresh.length, cooling: cooling.length }}
+      />
 
-      <section className={s.section}>
-        <h3 className={s.sectionTitle}>
-          明日主线 <span className={s.sectionSub}>今日 ≥3 家涨停的持续题材，按「明日仍 ≥3 家涨停」概率排序</span>
-        </h3>
+      <Section
+        tone="main"
+        title="明日主线"
+        count={main.length}
+        desc="今日 ≥3 家涨停的持续题材，按「明日仍 ≥3 家涨停」的概率排序"
+      >
         {main.length === 0 ? (
           <div className={s.emptySmall}>今日没有符合条件的题材</div>
         ) : (
-          <ThemeTable rows={main} mode="main" />
+          <div className={s.themeGrid}>
+            {main.map((r) => (
+              <ThemeCard key={r.theme_name} row={r} mode="main" />
+            ))}
+          </div>
         )}
-      </section>
+      </Section>
 
-      <section className={s.section}>
-        <h3 className={s.sectionTitle}>
-          新方向{' '}
-          <span className={s.sectionSub}>
-            今日 ≥3 家涨停、前 5 日几乎没有涨停的题材；新题材平均只有 {FERMENT_BASE_PCT}% 能发酵（未来 3 日中至少 2 日仍有 ≥2 家涨停）
-          </span>
-        </h3>
+      <Section
+        tone="new"
+        title="新方向"
+        count={fresh.length}
+        desc={`今日 ≥3 家涨停、前 5 日几乎没有涨停的题材。新题材平均只有 ${FERMENT_BASE_PCT}% 能发酵（未来 3 日中至少 2 日仍有 ≥2 家涨停），进度条上的竖线即这条 ${FERMENT_BASE_PCT}% 基准`}
+      >
         {fresh.length === 0 ? (
           <div className={s.emptySmall}>今日没有新冒头题材</div>
         ) : (
-          <ThemeTable rows={fresh} mode="new" />
+          <div className={s.themeGrid}>
+            {fresh.map((r) => (
+              <ThemeCard key={r.theme_name} row={r} mode="new" />
+            ))}
+          </div>
         )}
-      </section>
+      </Section>
 
-      <section className={s.section}>
-        <h3 className={s.sectionTitle}>
-          降温名单 <span className={s.sectionSub}>前 5 日单日峰值 ≥6 家、今日 ≤2 家；仅作信息，不代表卖出</span>
-        </h3>
+      <Section
+        tone="cool"
+        title="降温名单"
+        count={cooling.length}
+        desc="前 5 日单日峰值 ≥6 家、今日 ≤2 家；数字为「前 5 日峰值 → 今日」涨停家数，仅作信息，不代表卖出"
+      >
         {cooling.length === 0 ? (
           <div className={s.emptySmall}>今日没有明显降温的题材</div>
         ) : (
           <div className={s.coolList}>
             {cooling.map((t) => (
-              <span key={t.theme_name} className={s.coolItem}>
-                {t.theme_name}
-                <em>
-                  峰值 {t.peak5} → 今日 {t.zt_count}
-                </em>
-              </span>
+              <div
+                key={t.theme_name}
+                className={s.coolItem}
+                title={`前 5 日峰值 ${t.peak5} 家 → 今日 ${t.zt_count} 家`}
+              >
+                <span className={s.coolName}>{t.theme_name}</span>
+                <span className={s.coolNums}>
+                  <span className={s.coolPeak}>{t.peak5}</span>
+                  <span className={s.coolArrow}>↘</span>
+                  <span className={s.coolNow}>{t.zt_count}</span>
+                </span>
+              </div>
             ))}
           </div>
         )}
-      </section>
+      </Section>
 
       <ReconcileSection rec={detail.reconcile} returns={detail.returns} />
-    </>
+    </div>
   );
 }
 
@@ -445,147 +462,261 @@ function DriftBanner({ drift }: { drift: ThemeRadarReconcile['drift'] }) {
   );
 }
 
-function EnvCard({ env }: { env: ThemeRadarEnv | null }) {
-  if (!env || env.prem_3d === null) {
-    return <div className={s.envCard}>追涨环境：当日复盘数据缺失，暂无</div>;
-  }
+// ===== 顶部头图：日期 + 追涨环境 + 当日概况 =====
+function Hero({
+  date,
+  env,
+  counts,
+}: {
+  date: string;
+  env: ThemeRadarEnv | null;
+  counts: { main: number; fresh: number; cooling: number };
+}) {
+  const hasEnv = env !== null && env.prem_3d !== null;
+  const level = hasEnv ? env.level : null;
   return (
-    <div className={s.envCard}>
-      <div className={s.envMain}>
-        <span>追涨环境</span>
-        {env.level ? (
-          <span className={`${s.levelTag} ${LEVEL_CLS[env.level]}`}>{LEVEL_LABEL[env.level]}</span>
-        ) : (
-          <span className={s.levelTag}>样本不足</span>
-        )}
-        <span className={s.envMeta}>
-          近 3 日昨涨停股平均涨幅 {signed(env.prem_3d)}
-          {env.pct_rank !== null && `，处于近半年 ${pct(env.pct_rank)} 分位`}
-        </span>
+    <div className={`${s.hero} ${level ? HERO_CLS[level] : ''}`}>
+      <div className={s.heroTop}>
+        <div className={s.heroDate}>
+          <span className={s.heroDay}>{mmdd(date)}</span>
+          <span className={s.heroWeek}>
+            {date.slice(0, 4)} · {weekdayOf(date)}
+          </span>
+        </div>
+        <div className={s.heroStats}>
+          <HeroStat label="明日主线" value={counts.main} tone="main" />
+          <HeroStat label="新方向" value={counts.fresh} tone="new" />
+          <HeroStat label="降温" value={counts.cooling} tone="cool" />
+        </div>
       </div>
-      {env.level && <div className={s.envHint}>{LEVEL_HINT[env.level]}</div>}
-      <div className={s.envHist}>
-        {env.hist_excess_3d !== null && env.hist_days !== null
-          ? `历史同档：今日涨停股次日开盘买入持 3 日，平均相对全市场 ${signed(env.hist_excess_3d)}（${env.hist_days} 天，数据截至 ${env.hist_as_of ?? '-'}）`
-          : '历史同档收益：本地行情数据尚未推送'}
+
+      <div className={s.envBox}>
+        {!hasEnv ? (
+          <div className={s.envHint}>追涨环境：当日复盘数据缺失，暂无</div>
+        ) : (
+          <>
+            <div className={s.envMain}>
+              <span className={s.envLabel}>追涨环境</span>
+              {level ? (
+                <span className={`${s.envBadge} ${LEVEL_CLS[level]}`}>{LEVEL_LABEL[level]}</span>
+              ) : (
+                <span className={s.envBadge}>样本不足</span>
+              )}
+              <span className={s.envValue}>{signed(env.prem_3d)}</span>
+              <span className={s.envMeta}>
+                近 3 日昨涨停股平均涨幅
+                {env.pct_rank !== null && ` · 近半年 ${pct(env.pct_rank)} 分位`}
+              </span>
+            </div>
+            {env.pct_rank !== null && <RankMeter rank={env.pct_rank} />}
+            {level && <div className={s.envHint}>{LEVEL_HINT[level]}</div>}
+            <div className={s.envHist}>
+              {env.hist_excess_3d !== null && env.hist_days !== null
+                ? `历史同档：今日涨停股次日开盘买入持 3 日，平均相对全市场 ${signed(env.hist_excess_3d)}（${env.hist_days} 天，数据截至 ${env.hist_as_of ?? '-'}）`
+                : '历史同档收益：本地行情数据尚未推送'}
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className={s.heroNotice}>
+        <span className={s.heroNoticeIcon}>i</span>
+        热度 ≠ 收益：研究显示，次日开盘买入热门题材的涨停股整体跑输大盘，题材连续 10 天以上时追涨收益最差。
+        本页只告诉你「哪里还热」，买不买需要自己结合盘面判断。
       </div>
     </div>
   );
 }
 
-function Ladder({ row }: { row: ThemeRadarRow }) {
+const HERO_CLS: Record<ThemeRadarEnvLevel, string> = {
+  cold: s.heroCold,
+  mid: s.heroMid,
+  hot: s.heroHot,
+};
+
+function HeroStat({ label, value, tone }: { label: string; value: number; tone: SectionTone }) {
+  return (
+    <div className={`${s.heroStat} ${TONE_CLS[tone]}`}>
+      <span className={s.heroStatValue}>{value}</span>
+      <span className={s.heroStatLabel}>{label}</span>
+    </div>
+  );
+}
+
+/** 近半年分位刻度条：三段（偏冷 / 中性 / 偏热）+ 当前位置 */
+function RankMeter({ rank }: { rank: number }) {
+  const left = `${Math.min(100, Math.max(0, rank * 100))}%`;
+  return (
+    <div className={s.meter} title={`近半年分位 ${pct(rank)}`}>
+      <div className={s.meterTrack}>
+        <span className={s.meterCold} />
+        <span className={s.meterMid} />
+        <span className={s.meterHot} />
+        <span className={s.meterDot} style={{ left }} />
+      </div>
+      <div className={s.meterLabels}>
+        <span>偏冷</span>
+        <span>中性</span>
+        <span>偏热</span>
+      </div>
+    </div>
+  );
+}
+
+// ===== 区块 =====
+type SectionTone = 'main' | 'new' | 'cool' | 'rec';
+const TONE_CLS: Record<SectionTone, string> = {
+  main: s.toneMain,
+  new: s.toneNew,
+  cool: s.toneCool,
+  rec: s.toneRec,
+};
+
+function Section({
+  tone,
+  title,
+  count,
+  desc,
+  children,
+}: {
+  tone: SectionTone;
+  title: string;
+  count?: number;
+  desc: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className={`${s.sec} ${TONE_CLS[tone]}`}>
+      <div className={s.secHead}>
+        <span className={s.secMark} />
+        <h3 className={s.secTitle}>{title}</h3>
+        {count !== undefined && <span className={s.secCount}>{count}</span>}
+      </div>
+      <div className={s.secDesc}>{desc}</div>
+      {children}
+    </section>
+  );
+}
+
+// ===== 题材卡片 =====
+function ThemeCard({ row, mode }: { row: ThemeRadarRow; mode: 'main' | 'new' }) {
+  const [open, setOpen] = useState(false);
+  const p = mode === 'main' ? row.p_continue : row.p_ferment;
   const items = row.ladder.slice(0, LADDER_INLINE);
   const rest = row.zt_count - items.length;
   return (
-    <span className={s.ladder}>
-      {items.map((l) => (
-        <span key={l.code} className={s.ladderItem} title={l.keyword || undefined}>
-          {l.name}
-          {l.boards > 1 && <em>{l.boards}板</em>}
+    <div className={s.themeCard}>
+      <div className={s.themeHead}>
+        <div className={s.themeTitle}>
+          <span className={s.themeName}>{row.theme_name}</span>
+          {row.category === 'aging' && <span className={s.agingTag}>老题材</span>}
+        </div>
+        <div className={s.themeProb}>
+          <span className={s.themeProbValue}>{pct(p)}</span>
+          <span className={s.themeProbLabel}>{mode === 'main' ? '明日延续' : '3 日发酵'}</span>
+        </div>
+      </div>
+      <div className={s.probTrack}>
+        <span className={s.probFill} style={{ width: `${Math.round((p ?? 0) * 100)}%` }} />
+        {mode === 'new' && (
+          <span
+            className={s.probBase}
+            style={{ left: `${FERMENT_BASE_PCT}%` }}
+            title={`新题材平均发酵率 ${FERMENT_BASE_PCT}%`}
+          />
+        )}
+      </div>
+      <div className={s.themeMeta}>
+        <span>
+          今日涨停 <b>{row.zt_count}</b> 家
         </span>
-      ))}
-      {rest > 0 && <span className={s.ladderMore}>等 {row.zt_count} 家</span>}
-    </span>
-  );
-}
-
-function ThemeTable({ rows, mode }: { rows: ThemeRadarRow[]; mode: 'main' | 'new' }) {
-  const [open, setOpen] = useState<string | null>(null);
-  return (
-    <table className={s.table}>
-      <thead>
-        <tr>
-          <th>题材</th>
-          <th>今日涨停</th>
-          <th>连续天数</th>
-          <th>{mode === 'main' ? '明日延续概率' : '3 日发酵概率'}</th>
-          <th>梯队（最高板在前）</th>
-          <th>催化</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => {
-          const p = mode === 'main' ? r.p_continue : r.p_ferment;
-          const isOpen = open === r.theme_name;
-          return (
-            <React.Fragment key={r.theme_name}>
-              <tr className={s.row} onClick={() => setOpen(isOpen ? null : r.theme_name)}>
-                <td className={s.themeName}>
-                  {r.theme_name}
-                  {r.category === 'aging' && <span className={s.agingTag}>老题材</span>}
-                </td>
-                <td>{r.zt_count}</td>
-                <td>{r.streak}</td>
-                <td>
-                  <ProbBar p={p} />
-                  {r.sample_n !== null && <span className={s.sampleN}>n={r.sample_n}</span>}
-                </td>
-                <td>
-                  <Ladder row={r} />
-                </td>
-                <td className={s.catalyst}>{r.catalyst_text ?? '-'}</td>
-              </tr>
-              {isOpen && (
-                <tr className={s.expand}>
-                  <td colSpan={6}>
-                    {r.category === 'aging' && (
-                      <div className={s.agingNote}>
-                        连续 ≥10 天的老题材：历史上热度虽常延续，但追涨收益最差。
-                      </div>
-                    )}
-                    <div className={s.ladderFull}>
-                      {r.ladder.map((l) => (
-                        <div key={l.code}>
-                          <b>{l.name}</b>（{l.code}）{l.board_text} {l.time} {l.keyword}
-                        </div>
-                      ))}
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </React.Fragment>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
-
-function ProbBar({ p }: { p: number | null }) {
-  if (p === null) return <span>-</span>;
-  return (
-    <span className={s.prob}>
-      <span className={s.probTrack}>
-        <span className={s.probFill} style={{ width: `${Math.round(p * 100)}%` }} />
-      </span>
-      {pct(p)}
-    </span>
-  );
-}
-
-function CalibTable({ bins }: { bins: ThemeRadarCalibBin[] }) {
-  if (bins.length === 0) return <div className={s.emptySmall}>暂无已兑现样本</div>;
-  return (
-    <table className={s.calibTable}>
-      <thead>
-        <tr>
-          <th>预测区间</th>
-          <th>样本</th>
-          <th>预测均值</th>
-          <th>实际延续</th>
-        </tr>
-      </thead>
-      <tbody>
-        {bins.map((b) => (
-          <tr key={b.label}>
-            <td>{b.label}</td>
-            <td>{b.n}</td>
-            <td>{pct(b.predicted)}</td>
-            <td>{pct(b.actual)}</td>
-          </tr>
+        <span className={s.metaDot} />
+        <span>
+          连续 <b>{row.streak}</b> 天
+        </span>
+        {row.height > 1 && (
+          <>
+            <span className={s.metaDot} />
+            <span>
+              最高 <b>{row.height}</b> 板
+            </span>
+          </>
+        )}
+        {row.sample_n !== null && <span className={s.sampleN}>样本 {row.sample_n}</span>}
+      </div>
+      <div className={s.ladder}>
+        {items.map((l) => (
+          <span key={l.code} className={s.stock} title={l.keyword || undefined}>
+            {l.name}
+            {l.boards > 1 && <em className={s.boards}>{l.boards}板</em>}
+          </span>
         ))}
-      </tbody>
-    </table>
+        {rest > 0 && <span className={s.ladderMore}>等 {row.zt_count} 家</span>}
+      </div>
+      {row.catalyst_text && <div className={s.catalyst}>{row.catalyst_text}</div>}
+      {row.category === 'aging' && (
+        <div className={s.agingNote}>连续 ≥10 天的老题材：热度常延续，但历史上追涨收益最差</div>
+      )}
+      {row.ladder.length > 0 && (
+        <button type="button" className={s.expandBtn} onClick={() => setOpen(!open)}>
+          {open ? '收起梯队 ▴' : `查看完整梯队（${row.ladder.length}）▾`}
+        </button>
+      )}
+      {open && (
+        <div className={s.ladderFull}>
+          {row.ladder.map((l) => (
+            <div key={l.code} className={s.ladderRow}>
+              <div className={s.ladderLine}>
+                <span className={s.ladderName}>
+                  {l.name}
+                  <i>{l.code}</i>
+                </span>
+                <span className={l.boards > 1 ? s.ladderBoardsHot : s.ladderBoards}>
+                  {l.boards > 1 ? `${l.boards}板` : '首板'}
+                </span>
+                <span className={s.ladderTime}>{l.time}</span>
+              </div>
+              {l.keyword && <div className={s.ladderKw}>{l.keyword}</div>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ===== 对账 =====
+/** A 股习惯：涨红跌绿 */
+function retCls(v: number | null): string {
+  if (v === null || v === 0) return '';
+  return v > 0 ? s.up : s.down;
+}
+
+function CalibBars({ title, bins }: { title: string; bins: ThemeRadarCalibBin[] }) {
+  return (
+    <div>
+      <div className={s.calibTitle}>{title}</div>
+      {bins.length === 0 ? (
+        <div className={s.emptySmall}>暂无已兑现样本</div>
+      ) : (
+        bins.map((b) => (
+          <div key={b.label} className={s.calibRow}>
+            <span className={s.calibLabel}>{b.label}</span>
+            <div className={s.calibBars}>
+              <div className={s.calibBar}>
+                <span className={s.calibPred} style={{ width: `${Math.round(b.predicted * 100)}%` }} />
+                <em>{pct(b.predicted)}</em>
+              </div>
+              <div className={s.calibBar}>
+                <span className={s.calibAct} style={{ width: `${Math.round(b.actual * 100)}%` }} />
+                <em>{pct(b.actual)}</em>
+              </div>
+            </div>
+            <span className={s.calibN}>{b.n}</span>
+          </div>
+        ))
+      )}
+    </div>
   );
 }
 
@@ -597,51 +728,84 @@ function avgReturn(returns: ThemeRadarReturn[], kind: ThemeRadarReturn['list_kin
 
 function ReconcileSection({ rec, returns }: { rec: ThemeRadarReconcile; returns: ThemeRadarReturn[] }) {
   const kinds: { key: ThemeRadarReturn['list_kind']; label: string }[] = [
-    { key: 'main', label: '明日主线题材涨停股' },
-    { key: 'new', label: '新方向题材涨停股' },
+    { key: 'main', label: '明日主线涨停股' },
+    { key: 'new', label: '新方向涨停股' },
     { key: 'all_zt', label: '全部涨停股（对照）' },
   ];
   const latestReturn = returns[0]?.trade_date;
   return (
-    <section className={s.section}>
-      <h3 className={s.sectionTitle}>
-        对账 <span className={s.sectionSub}>用之后的真实数据检验预测；历史预测冻结不改，偏差只用于每月重算概率表</span>
-      </h3>
-      <div className={s.recGrid}>
-        <div className={s.recCard}>
-          <div className={s.recTitle}>上一交易日的明日主线</div>
+    <Section
+      tone="rec"
+      title="对账"
+      desc="用之后的真实数据检验预测；历史预测冻结不改，偏差只用于每月重算概率表"
+    >
+      <div className={s.recTiles}>
+        <div className={s.recTile}>
+          <div className={s.recLabel}>上一交易日的明日主线</div>
           {rec.prev ? (
-            <div className={s.recBig}>
-              {rec.prev.trade_date}：{rec.prev.n} 个题材，按概率预期延续 {rec.prev.expected.toFixed(1)} 个，实际{' '}
-              <b>{rec.prev.hit}</b> 个
-            </div>
+            <>
+              <div className={s.recValue}>
+                {rec.prev.hit}
+                <small> / {rec.prev.n} 个延续</small>
+              </div>
+              <div className={s.recSub}>
+                {rec.prev.trade_date} · 按概率预期 {rec.prev.expected.toFixed(1)} 个
+              </div>
+            </>
           ) : (
             <div className={s.emptySmall}>暂无</div>
           )}
-          <div className={s.recTitle}>新方向发酵（近 60 日）</div>
-          <div className={s.recBig}>
-            {rec.ferment.rate === null
-              ? '暂无已兑现样本'
-              : `实际发酵 ${pct(rec.ferment.rate)}（${rec.ferment.n} 个），基准 ${pct(rec.ferment.base)}`}
-          </div>
-          <div className={s.recTitle}>收益对账（本地行情，近 20 日均值）</div>
+        </div>
+        <div className={s.recTile}>
+          <div className={s.recLabel}>新方向发酵率 · 近 60 日</div>
+          {rec.ferment.rate === null ? (
+            <div className={s.emptySmall}>暂无已兑现样本</div>
+          ) : (
+            <>
+              <div className={s.recValue}>{pct(rec.ferment.rate)}</div>
+              <div className={s.recSub}>
+                {rec.ferment.n} 个新冒头 · 基准 {pct(rec.ferment.base)}
+              </div>
+            </>
+          )}
+        </div>
+        <div className={s.recTile}>
+          <div className={s.recLabel}>收益对账 · 次日开盘买持 3 日（近 20 日均值）</div>
           {kinds.map((k) => {
             const a = avgReturn(returns, k.key);
             return (
-              <div key={k.key} className={s.recLine}>
-                {k.label}：{a ? `次日开盘买持 3 日 ${signed(a.v)}（${a.days} 天）` : '数据未更新'}
+              <div key={k.key} className={s.retRow}>
+                <span>{k.label}</span>
+                {a ? (
+                  <b className={retCls(a.v)}>{signed(a.v)}</b>
+                ) : (
+                  <span className={s.recSub}>数据未更新</span>
+                )}
               </div>
             );
           })}
-          {latestReturn && <div className={s.recFoot}>收益数据截至 {latestReturn}</div>}
-        </div>
-        <div className={s.recCard}>
-          <div className={s.recTitle}>近 20 个交易日 · 延续概率校准</div>
-          <CalibTable bins={rec.rolling20} />
-          <div className={s.recTitle}>近 60 个交易日</div>
-          <CalibTable bins={rec.rolling60} />
+          {latestReturn && <div className={s.recSub}>本地行情 · 截至 {latestReturn}</div>}
         </div>
       </div>
-    </section>
+
+      <div className={s.calibWrap}>
+        <div className={s.calibHead}>
+          <span className={s.calibHeadTitle}>延续概率校准</span>
+          <span className={s.legend}>
+            <i className={s.legendPred} />
+            预测均值
+          </span>
+          <span className={s.legend}>
+            <i className={s.legendAct} />
+            实际延续
+          </span>
+          <span className={s.calibHeadNote}>右侧数字为样本数</span>
+        </div>
+        <div className={s.calibGrid}>
+          <CalibBars title="近 20 个交易日" bins={rec.rolling20} />
+          <CalibBars title="近 60 个交易日" bins={rec.rolling60} />
+        </div>
+      </div>
+    </Section>
   );
 }
