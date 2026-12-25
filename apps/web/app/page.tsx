@@ -18,7 +18,7 @@ import AppEventsView from '@/components/app-events/AppEventsView';
 import AppVersionView from '@/components/app-version/AppVersionView';
 import DailyReviewView from '@/components/daily-review/DailyReviewView';
 import GoldView from '@/components/gold/GoldView';
-import SectorPredictionView from '@/components/sector-prediction/SectorPredictionView';
+import ThemeRadarView from '@/components/theme-radar/ThemeRadarView';
 import StockDictView from '@/components/stock-dict/StockDictView';
 import SubscriptionView from '@/components/subscription/SubscriptionView';
 import LoginLogsView from '@/components/login-logs/LoginLogsView';
@@ -94,7 +94,7 @@ export default function Home() {
       {currentNav === 'app-version' && <AppVersionView />}
       {currentNav === 'daily-review' && <DailyReviewView />}
       {currentNav === 'gold' && <GoldView />}
-      {currentNav === 'sector-prediction' && <SectorPredictionView />}
+      {currentNav === 'sector-prediction' && <ThemeRadarView />}
       {(currentNav === 'stock-dict-sector' || currentNav === 'stock-dict-codes') && <StockDictView />}
       {currentNav === 'subscription' && <SubscriptionView />}
       {currentNav === 'login-logs' && <LoginLogsView />}

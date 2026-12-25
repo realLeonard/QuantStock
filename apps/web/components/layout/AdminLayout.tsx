@@ -186,8 +186,7 @@ export default function AdminLayout({ children }: Props) {
                 <line x1="12" y1="22.08" x2="12" y2="12"/>
               </svg>
             </span>
-            板块预测
-            <span className="nav-badge">开发中</span>
+            题材雷达
           </div>
 
           {/* 订阅订单（admin 管理全部订单，member 查看自己的订阅） */}
@@ -525,7 +524,7 @@ const NAV_LABEL: Record<string, string> = {
   'app-version': '管理控制',
   'daily-review': '每日复盘',
   gold: '近期掘金',
-  'sector-prediction': '板块预测',
+  'sector-prediction': '题材雷达',
   'stock-dict-sector': '概念板块',
   'stock-dict-codes': '股票代码',
   subscription: '订阅订单',
@@ -533,7 +532,7 @@ const NAV_LABEL: Record<string, string> = {
 };
 
 function Topbar() {
-  const { currentNav, currentThemeId, currentReportId, currentSectorDate, themes, reports, currentUser } = useAppStore();
+  const { currentNav, currentThemeId, currentReportId, currentRadarDate, themes, reports, currentUser } = useAppStore();
 
   let breadcrumb = NAV_LABEL[currentNav] ?? currentNav;
   if (currentNav === 'themes' && currentThemeId) {
@@ -545,8 +544,8 @@ function Topbar() {
     const typeLabel = r?.report_type === 'weekly' ? '周报' : '交易日';
     breadcrumb = `每日早报 · ${r?.report_date ?? '详情'}（${typeLabel}）`;
   }
-  if (currentNav === 'sector-prediction' && currentSectorDate) {
-    breadcrumb = `板块预测 · ${currentSectorDate}`;
+  if (currentNav === 'sector-prediction' && currentRadarDate) {
+    breadcrumb = `题材雷达 · ${currentRadarDate}`;
   }
 
   const avatarLetter = currentUser?.username?.charAt(0).toUpperCase() ?? 'U';

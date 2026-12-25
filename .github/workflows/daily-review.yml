@@ -33,7 +33,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == '1'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
 
     steps:
       - name: 配置 SSH
@@ -47,6 +47,7 @@ jobs:
           ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
 
       - name: 执行每日复盘（阿里云）
+        id: review
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -87,8 +88,33 @@ jobs:
           echo "====== 完成 ======"
           ENDSSH
 
+      - name: 题材雷达（阿里云）
+        id: radar
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
+          ANTHROPIC_BASE_URL: ${{ secrets.ANTHROPIC_BASE_URL }}
+        run: |
+          # 依赖当日 limitUpReasons 与 dailyReview.limit_analysis，必须在复盘之后运行
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=20 \
+            "$DEPLOY_USER@$DEPLOY_HOST" << ENDSSH
+          set -e
+          cd /www/wwwroot/quantstock
+          set -a && source .env.server && set +a
+          export ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY"
+          export ANTHROPIC_AUTH_TOKEN="$ANTHROPIC_AUTH_TOKEN"
+          export ANTHROPIC_BASE_URL="$ANTHROPIC_BASE_URL"
+          export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+          export CLAUDE_CODE_ATTRIBUTION_HEADER=0
+          cd scripts/theme-radar
+          npx tsx index.ts
+          ENDSSH
+
       - name: 失败 Bark 告警
-        if: failure()
+        if: failure() && steps.radar.outcome != 'failure'
         env:
           BARK_KEY: ${{ secrets.BARK_KEY }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -97,5 +123,18 @@ jobs:
             curl -s --max-time 10 -X POST "https://api.day.app/$BARK_KEY" \
               --data-urlencode "title=复盘生成失败" \
               --data-urlencode "body=每日复盘 workflow 失败（含生成异常/空内容），详见 $RUN_URL" \
+              --data-urlencode "group=观弈" > /dev/null || true
+          fi
+
+      - name: 题材雷达失败 Bark 告警
+        if: failure() && steps.radar.outcome == 'failure'
+        env:
+          BARK_KEY: ${{ secrets.BARK_KEY }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -n "$BARK_KEY" ]; then
+            curl -s --max-time 10 -X POST "https://api.day.app/$BARK_KEY" \
+              --data-urlencode "title=题材雷达生成失败" \
+              --data-urlencode "body=复盘已完成，题材雷达出榜失败，详见 $RUN_URL" \
               --data-urlencode "group=观弈" > /dev/null || true
           fi

@@ -43,8 +43,8 @@ export function navigateTo(nav: NavItem) {
     s.loadDailyReviews();
   }
   if (nav === 'sector-prediction') {
-    s.setCurrentSectorDate(null);
-    s.loadSectorPredictionDays();
+    s.setCurrentRadarDate(null);
+    s.loadThemeRadarDays();
   }
   if (nav === 'gold') {
     s.loadRecentInsights();
