@@ -1,7 +1,7 @@
 'use client';
 
 import { create } from 'zustand';
-import type { Theme, AdminUser, SessionUser, UserRole, DailyReport, MarketBreadth, AppUser, PlanType, UserFeedback, UserEvent, AppVersionControl, DailyReview, RecentInsights, DailyGoldPick, SectorScore, SectorDaily, SectorRotationMap, SectorPredictionSummary, SectorMaster, StockCode, LoginLog, LoginLogSummary, ThemeRadarDaySummary, ThemeRadarDetail } from '@quantstock/types';
+import type { Theme, AdminUser, SessionUser, UserRole, DailyReport, MarketBreadth, AppUser, PlanType, UserFeedback, UserEvent, AppVersionControl, DailyReview, RecentInsights, DailyGoldPick, SectorScore, SectorDaily, SectorRotationMap, SectorPredictionSummary, SectorMaster, StockCode, LoginLog, LoginLogSummary, ThemeRadarList, ThemeRadarDetail } from '@quantstock/types';
 import { apiClient } from '@/lib/supabase';
 
 export interface NewsItem {
@@ -102,7 +102,7 @@ interface AppState {
   loadSectorDetail: (date: string) => Promise<void>;
 
   // 题材雷达
-  themeRadarDays: ThemeRadarDaySummary[];
+  themeRadarList: ThemeRadarList | null;
   currentRadarDate: string | null;
   themeRadarDetail: ThemeRadarDetail | null;
   loadThemeRadarDays: () => Promise<void>;
@@ -176,7 +176,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   dailyReviews: [],
   currentDailyReviewId: null,
   sectorPredictionDays: [],
-  themeRadarDays: [],
+  themeRadarList: null,
   currentRadarDate: null,
   themeRadarDetail: null,
   currentSectorDate: null,
@@ -427,8 +427,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   loadThemeRadarDays: async () => {
     set({ isLoading: true });
     try {
-      const days = await apiClient.listThemeRadarDays(60);
-      set({ themeRadarDays: days });
+      const list = await apiClient.listThemeRadarDays(60);
+      set({ themeRadarList: list });
     } catch (e) {
       get().showToast('❌ 加载题材雷达失败：' + (e as Error).message);
     } finally {

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { adminAuth } from '../middleware/auth';
 import { db } from '../db';
-import { summarizeDays, buildReconcile } from '../utils/theme-radar-summary';
+import { buildList, buildReconcile } from '../utils/theme-radar-summary';
 import type { ThemeRadarDetail } from '@quantstock/types';
 
 type Variables = {
@@ -14,12 +14,12 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const themeRadar = new Hono<{ Variables: Variables }>();
 
-// GET /api/theme-radar/days - 近 N 个交易日的榜单概况（日期降序）
+// GET /api/theme-radar/days - 近 N 个交易日的榜单卡片（日期降序）+ 近期总览
 themeRadar.get('/theme-radar/days', adminAuth, async (c) => {
   const limit = Math.min(Math.max(Number(c.req.query('limit')) || 60, 1), 250);
   try {
-    const rows = await db.listThemeRadarCategories(limit);
-    return c.json({ data: summarizeDays(rows).slice(0, limit) });
+    const { rows, env } = await db.listThemeRadarRecent(limit);
+    return c.json({ data: buildList(rows, env, limit) });
   } catch (e) {
     return c.json({ error: (e as Error).message }, 500);
   }
