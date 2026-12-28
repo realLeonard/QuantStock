@@ -564,14 +564,78 @@ def collect_flash() -> list:
         return []
 
 
+LEGU_MARKET_ACTIVITY_URL = 'https://legulegu.com/stockdata/market-activity'
+# 页面指标名 → marketBreadth 字段（只取精确匹配，"真实涨停""ST涨停"等不计入）
+BREADTH_LABEL_MAP = {
+    '上涨': 'rise', '下跌': 'fall', '平盘': 'flat',
+    '涨停': 'limit_up', '跌停': 'limit_down',
+}
+
+
+def parse_legu_market_activity(html: str) -> tuple[str | None, dict]:
+    """
+    解析乐咕乐股「赚钱效应分析」页面，返回 (页面数据日期, 涨跌家数)。
+    2026-12 页面改版后已没有 <table>，akshare 的 stock_market_activity_legu 用 read_html
+    解析会报 "No tables found"，因此这里直接解析页面：
+    优先取指标卡片（含平盘），卡片缺失的字段再从 meta description 补（description 不含平盘）。
+    """
+    structured = {'rise': 0, 'fall': 0, 'flat': 0, 'limit_up': 0, 'limit_down': 0}
+    found: set[str] = set()
+
+    # 1) 指标卡片：<span class="ma-metric-label">上涨</span><strong ...>1907</strong>
+    card_pattern = (
+        r'class="ma-metric-label">\s*([^<]+?)\s*</span>\s*'
+        r'<strong[^>]*>\s*([\d,]+)\s*</strong>'
+    )
+    for label, value in re.findall(card_pattern, html):
+        key = BREADTH_LABEL_MAP.get(label.strip())
+        if key and key not in found:
+            structured[key] = int(value.replace(',', ''))
+            found.add(key)
+
+    # 2) meta description："2026-12-28，A股赚钱效应分布，其中54家涨停，60家跌停，1907家上涨，3140家下跌，…"
+    page_date = None
+    desc_match = re.search(r'<meta\s+name="description"\s+content="([^"]*)"', html)
+    if desc_match:
+        desc = desc_match.group(1)
+        date_match = re.match(r'\s*(\d{4}-\d{2}-\d{2})', desc)
+        if date_match:
+            page_date = date_match.group(1)
+        for label, key in BREADTH_LABEL_MAP.items():
+            if key in found:
+                continue
+            # 只匹配"N家上涨，"这种整段计数，排除"N家上涨0%~3%"这类区间桶
+            m = re.search(rf'(\d+)家{label}[，。,]', desc)
+            if m:
+                structured[key] = int(m.group(1))
+                found.add(key)
+
+    return page_date, structured
+
+
+def fetch_market_breadth() -> tuple[str | None, dict]:
+    """抓取乐咕乐股页面并解析涨跌家数"""
+    resp = requests.get(
+        LEGU_MARKET_ACTIVITY_URL,
+        headers={
+            'User-Agent': (
+                'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
+                '(KHTML, like Gecko) Chrome/120.0 Safari/537.36'
+            ),
+        },
+        timeout=20,
+    )
+    resp.raise_for_status()
+    resp.encoding = 'utf-8'
+    return parse_legu_market_activity(resp.text)
+
+
 def collect_market_breadth(sb: Client) -> None:
     """
     收盘后采集全市场涨跌家数，写入 marketBreadth 表。
     仅在北京时间 17:00-19:00 窗口内执行（A股 15:00 收盘后数据稳定）。
     幂等：当日已有记录则跳过。
     """
-    import akshare as ak
-
     now_bj = datetime.now(ZoneInfo('Asia/Shanghai'))
     if not is_trading_day(now_bj.strftime('%Y-%m-%d')):
         print(f'  [marketBreadth] 非交易日（周末/节假日），跳过')
@@ -589,29 +653,13 @@ def collect_market_breadth(sb: Client) -> None:
             print(f'  [marketBreadth] {trade_date} 已存在，跳过')
             return
 
-        df = ak.stock_market_activity_legu()
-        if df is None or df.empty:
-            print('  [marketBreadth] 接口无数据，跳过')
+        page_date, structured = fetch_market_breadth()
+        if page_date and page_date != trade_date:
+            print(f'  [marketBreadth] 页面数据日期 {page_date} 不是今天 {trade_date}，跳过')
             return
-
-        EXACT_MAP = {
-            '上涨': 'rise', '下跌': 'fall', '平盘': 'flat',
-            '涨停': 'limit_up', '跌停': 'limit_down',
-        }
-        structured = {'rise': 0, 'fall': 0, 'flat': 0, 'limit_up': 0, 'limit_down': 0}
-        for row in df.to_dict(orient='records'):
-            label = str(row.get('item', '')).strip()
-            raw_val = row.get('value', 0)
-            try:
-                val = int(float(str(raw_val).replace('%', ''))) if '%' not in str(raw_val) else 0
-            except (ValueError, TypeError):
-                val = 0
-            if label in EXACT_MAP:
-                structured[EXACT_MAP[label]] = val
 
         if structured['rise'] + structured['fall'] == 0:
-            print('  [marketBreadth] 涨跌数为零（可能非交易日），跳过')
-            return
+            raise ValueError('页面未解析到涨跌家数，可能页面结构又变了')
 
         record = {
             'id': str(uuid.uuid4()),
